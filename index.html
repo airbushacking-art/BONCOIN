@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Le Bon Coin PRO</title>
+<style>
+body{font-family:Arial;margin:0;background:#fff3e6}
+.header{background:#ff6b00;color:white;text-align:center;padding:15px}
+.container{max-width:420px;margin:auto;padding:15px}
+.card{background:white;padding:15px;border-radius:15px;box-shadow:0 4px 12px rgba(0,0,0,0.15);margin-bottom:15px}
+input,select,button{width:100%;padding:10px;margin-top:10px;font-size:16px;border-radius:10px;border:1px solid #ccc}
+button{background:#28a745;color:white;border:none}
+.add-btn{background:#ff6b00}
+.label{margin-top:15px;padding:10px;border:2px dashed black;text-align:center;background:white}
+.stats{background:#f1f1f1;padding:10px;border-radius:10px}
+.login{height:100vh;display:flex;justify-content:center;align-items:center}
+.kiosk{text-align:center;margin-bottom:10px}
+.kiosk svg{width:120px}
+.history{max-height:200px;overflow:auto;font-size:13px}
+.kitchen{background:black;color:white;font-size:20px;padding:10px}
+.footer{text-align:center;font-size:12px;color:#666;padding:10px}
+@media print{body *{visibility:hidden}.label,.label *{visibility:visible}.label{position:absolute;top:0;left:0;width:5cm;height:6cm;font-size:16px}}
+</style>
+</head>
+<body>
+
+<!-- LOGIN (sans mot de passe) -->
+<div id="loginPage" class="login">
+<div class="card" style="text-align:center">
+<div class="kiosk">
+<svg viewBox="0 0 100 100">
+<rect x="10" y="30" width="80" height="50" fill="#ff6b00"/>
+<polygon points="10,30 50,5 90,30" fill="#d9480f"/>
+<rect x="30" y="50" width="40" height="30" fill="#fff"/>
+</svg>
+</div>
+<h2>🍔 Le Bon Coin</h2>
+<button onclick="login()">Entrer</button>
+</div>
+</div>
+
+<!-- APP -->
+<div id="app" style="display:none">
+<div class="header"><h1>🍔 Le Bon Coin PRO</h1></div>
+<div class="container">
+
+<div class="card">
+<h3>Ajouter Produit</h3>
+<input id="newProduit" placeholder="Nom produit">
+<button class="add-btn" onclick="ajouterProduit()">Ajouter</button>
+</div>
+
+<div class="card">
+<h3>Commande</h3>
+<div id="panier"></div>
+<button onclick="addLine()">➕ Ajouter produit</button>
+<button onclick="valider()">Valider commande</button>
+</div>
+
+<div class="label" id="ticket"></div>
+<button onclick="window.print()">🖨️ Imprimer</button>
+
+<div class="stats card">
+<h3>Statistiques</h3>
+<p>Total: <span id="ca">0</span> FCFA</p>
+<p>Clients: <span id="clients">0</span></p>
+<p>Produits: <span id="produits">0</span></p>
+<div id="top"></div>
+</div>
+
+<div class="card">
+<h3>Historique</h3>
+<div id="hist" class="history"></div>
+</div>
+
+<div class="card">
+<h3>Mode Cuisine</h3>
+<div id="kitchen" class="kitchen"></div>
+</div>
+
+</div>
+<div class="footer">© Khalil-ChifaiTech-2026</div>
+</div>
+
+<script>
+let data={ca:0,clients:0,produits:0,list:[],stats:{},hist:[],ticketNum:1};
+
+function save(){localStorage.setItem('db',JSON.stringify(data));}
+function load(){let d=JSON.parse(localStorage.getItem('db'));if(d)data=d;update();renderHist();}
+
+function login(){document.getElementById('loginPage').style.display='none';document.getElementById('app').style.display='block';load();addLine();}
+
+function ajouterProduit(){
+let n=document.getElementById('newProduit').value.trim();
+if(!n)return;
+if(data.list.includes(n)){alert('Produit déjà ajouté');return;}
+
+data.list.push(n);
+save();
+
+// ajouter automatiquement dans tous les select existants
+let selects=document.querySelectorAll('#panier select');
+selects.forEach(sel=>{
+ let opt=document.createElement('option');
+ opt.text=n;
+ sel.add(opt);
+});
+
+document.getElementById('newProduit').value='';
+alert('Produit ajouté ✔️');
+}
+
+function addLine(){
+let div=document.createElement('div');
+div.innerHTML=`
+<select>${data.list.map(p=>`<option>${p}</option>`).join('')}</select>
+<input type='number' placeholder='Prix'>
+<input type='number' placeholder='Quantité' value='1' min='1'>
+`;
+document.getElementById('panier').appendChild(div);
+}
+
+function speak(texteCommande){
+let message=`Veuillez patienter cher client, votre commande est en cours. . Merci d'avoir choisi Le Bon Coin`;
+let msg=new SpeechSynthesisUtterance(message);
+msg.volume=1;msg.rate=0.9;speechSynthesis.speak(msg);
+}
+
+function valider(){
+let lines=document.getElementById('panier').children;
+let total=0,txt='',produitsCount=0,texteVocal='';
+
+for(let l of lines){
+let p=l.children[0].value;
+let prix=parseInt(l.children[1].value)||0;
+let q=parseInt(l.children[2].value)||1;
+
+if(prix>0){
+total+=prix*q;produitsCount+=q;
+txt+=`${p} x${q} - ${prix*q} FCFA<br>`;
+texteVocal+=`${p} ${q}, `;
+data.stats[p]=(data.stats[p]||0)+q;
+}
+}
+
+if(total===0){alert('Ajoute au moins un produit');return;}
+
+let now=new Date().toLocaleString();
+let num=data.ticketNum++;
+
+data.ca+=total;data.clients++;data.produits+=produitsCount;
+data.hist.unshift(`#${num} - ${total} FCFA - ${now}`);
+
+update();renderHist();save();speak(texteVocal);
+
+document.getElementById('kitchen').innerHTML=`Commande #${num}<br>${txt}`;
+
+document.getElementById('ticket').innerHTML=`
+🍔 Le Bon Coin<br>
+Ticket #${num}<br>
+----------------<br>
+${txt}
+----------------<br>
+Total: ${total} FCFA<br>
+${now}<br>
+----------------<br>
+Merci pour votre fidélité 🙏
+`;
+}
+
+function update(){
+ca.innerText=data.ca;clients.innerText=data.clients;produits.innerText=data.produits;
+let max=0,prod='';for(let k in data.stats){if(data.stats[k]>max){max=data.stats[k];prod=k}}
+top.innerText=prod?`Top produit: ${prod}`:'';
+}
+
+function renderHist(){hist.innerHTML=data.hist.map(h=>`<div>${h}</div>`).join('');}
+</script>
+
+</body>
+</html>
